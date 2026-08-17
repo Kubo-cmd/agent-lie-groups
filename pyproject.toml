@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-lie-groups"
+version = "0.1.0"
+description = "Lie groups for agent continuous symmetries"
+readme = "README.md"
+requires-python = ">=3.8"
+license = {text = "MIT"}
+authors = [
+    {name = "Kubo100x"}
+]
+keywords = ["agent", "lie-groups", "symmetry", "continuous", "transformations"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+]
+dependencies = [
+    "numpy>=1.20.0",
+    "scipy>=1.7.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/Kubo-cmd/agent-lie-groups"
+
+[tool.setuptools]
+py-modules = ["agent_lie_groups"]
