@@ -91,6 +91,28 @@ class TestSO3:
         R = so3.exp(omega)
         recovered = so3.log(R)
         assert np.allclose(recovered, omega, atol=1e-6)
+
+    @pytest.mark.parametrize("angle", [
+        np.pi,
+        np.pi - 1e-10,
+        np.pi - 1e-7,
+        np.pi - 9e-6,
+        np.pi - 1.1e-5,
+        np.pi + 1.1e-5,
+    ])
+    @pytest.mark.parametrize("axis", [
+        np.array([1.0, 0.0, 0.0]),
+        np.array([1.0, -2.0, 3.0]),
+        np.array([-4.0, 1.0, 2.0]),
+    ])
+    def test_log_is_stable_near_pi(self, axis, angle):
+        so3 = SO3()
+        rotation = so3.from_axis_angle(axis, angle)
+        recovered = so3.log(rotation)
+
+        assert np.isrealobj(recovered)
+        assert np.all(np.isfinite(recovered))
+        assert np.allclose(so3.exp(recovered), rotation, atol=1e-7)
     
     def test_generators(self):
         so3 = SO3()
@@ -130,6 +152,22 @@ class TestSE2:
         T_inv = se2.inverse(T)
         product = se2.multiply(T, T_inv)
         assert np.allclose(product, np.eye(3), atol=1e-10)
+
+    @pytest.mark.parametrize("xi", [
+        np.array([1.25, -0.75, 0.0]),
+        np.array([1.25, -0.75, 1e-12]),
+        np.array([-2.0, 3.0, -1e-9]),
+        np.array([0.5, 2.0, np.pi - 1e-9]),
+    ])
+    def test_exp_log_vector_contract(self, xi):
+        se2 = SE2()
+        transformation = se2.exp(xi)
+        recovered = se2.log(transformation)
+
+        assert recovered.shape == (3,)
+        assert np.all(np.isfinite(recovered))
+        assert np.allclose(recovered, xi, atol=1e-9)
+        assert np.allclose(se2.exp(recovered), transformation, atol=1e-10)
     
     def test_generators(self):
         se2 = SE2()
@@ -197,6 +235,17 @@ class TestAgentSymmetryGroup:
         # First should be start, last should be end
         assert np.allclose(trajectory[0], g_start, atol=1e-10)
         assert np.allclose(trajectory[-1], g_end, atol=1e-10)
+
+    def test_se2_geodesic_trajectory_uses_log_coordinates(self):
+        se2 = SE2()
+        sym = AgentSymmetryGroup(se2)
+        g_start = se2.exp(np.array([0.2, -0.1, -0.3]))
+        g_end = se2.exp(np.array([-0.4, 0.7, 0.9]))
+        trajectory = sym.geodesic_trajectory(g_start, g_end, num_steps=8)
+
+        assert len(trajectory) == 9
+        assert np.allclose(trajectory[0], g_start, atol=1e-12)
+        assert np.allclose(trajectory[-1], g_end, atol=1e-12)
     
     def test_analyze_symmetry_structure(self):
         so2 = SO2()

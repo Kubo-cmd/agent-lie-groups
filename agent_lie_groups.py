@@ -160,10 +160,28 @@ class SO3(LieGroup):
     
     def log(self, R: NDArray) -> NDArray:
         """Logarithmic map: rotation matrix → angular velocity vector."""
-        from scipy.linalg import logm
-        omega_hat = logm(R)
-        # Extract vector from skew-symmetric matrix
-        return np.array([omega_hat[2, 1], omega_hat[0, 2], omega_hat[1, 0]])
+        cos_theta = np.clip((np.trace(R) - 1.0) / 2.0, -1.0, 1.0)
+        skew = np.array([
+            R[2, 1] - R[1, 2],
+            R[0, 2] - R[2, 0],
+            R[1, 0] - R[0, 1],
+        ])
+        sin_theta = 0.5 * np.linalg.norm(skew)
+        theta = float(np.arctan2(sin_theta, cos_theta))
+
+        if theta < 1e-8:
+            return 0.5 * skew
+
+        if np.pi - theta < 1e-5:
+            # The symmetric part has the rotation axis as its dominant
+            # eigenvector near pi, without division by sin(theta).
+            _, eigenvectors = np.linalg.eigh(0.5 * (R + R.T))
+            axis = eigenvectors[:, -1]
+            if np.dot(axis, skew) < 0.0:
+                axis = -axis
+            return theta * axis
+
+        return theta / (2.0 * sin_theta) * skew
     
     def generators(self) -> List[NDArray]:
         """Lie algebra generators (3 infinitesimal rotations)."""
@@ -220,22 +238,35 @@ class SE2(LieGroup):
         """Exponential map: (v_x, v_y, ω) → transformation."""
         v_x, v_y, omega = xi
         theta = omega
-        
-        if abs(theta) < 1e-10:
-            # Pure translation
-            return self.from_pose(v_x, v_y, 0)
-        
-        # Rotation
-        c, s = np.cos(theta), np.sin(theta)
-        
-        # Translation component
-        V = np.array([
-            [s, -(1-c)],
-            [1-c, s]
-        ]) / theta
+
+        if abs(theta) < 1e-8:
+            theta2 = theta * theta
+            a = 1.0 - theta2 / 6.0 + theta2 * theta2 / 120.0
+            b = theta / 2.0 - theta * theta2 / 24.0
+        else:
+            a = np.sin(theta) / theta
+            b = (1.0 - np.cos(theta)) / theta
+
+        V = np.array([[a, -b], [b, a]])
         t = V @ np.array([v_x, v_y])
-        
+
         return self.from_pose(t[0], t[1], theta)
+
+    def log(self, g: NDArray) -> NDArray:
+        """Logarithmic map: transformation → (v_x, v_y, ω)."""
+        theta = float(np.arctan2(g[1, 0], g[0, 0]))
+        if abs(theta) < 1e-8:
+            theta2 = theta * theta
+            a = 1.0 - theta2 / 6.0 + theta2 * theta2 / 120.0
+            b = theta / 2.0 - theta * theta2 / 24.0
+        else:
+            a = np.sin(theta) / theta
+            b = (1.0 - np.cos(theta)) / theta
+
+        determinant = a * a + b * b
+        V_inverse = np.array([[a, b], [-b, a]]) / determinant
+        velocity = V_inverse @ g[:2, 2]
+        return np.array([velocity[0], velocity[1], theta])
     
     def generators(self) -> List[NDArray]:
         """Lie algebra generators (2 translations + 1 rotation)."""
